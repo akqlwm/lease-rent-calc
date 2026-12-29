@@ -1,0 +1,48 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline'"><title>월세 정산</title>
+<style>
+*{box-sizing:border-box;word-break:keep-all;font-variant-numeric:tabular-nums}body{font:16px/1.55 'Malgun Gothic',sans-serif;background:#edf2f6;color:#142e47;max-width:1120px;margin:auto;padding:16px}h1,h2,p{margin:0 0 14px}h1{font-size:28px}h2{font-size:20px}small,a,b{color:#00695d}main{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}section,article{background:white;padding:20px;border-radius:14px;margin-bottom:16px;min-width:0}div{display:grid;grid-template-columns:1fr 1fr;gap:10px}label{font-size:14px;min-width:0}input,select,button{display:block;font:inherit;font-size:16px;color:inherit;background:#edf2f6;border:none;border-radius:6px;width:100%;min-width:0;padding:9px;margin-top:4px}button{background:#00695d;color:white;cursor:pointer;margin-top:12px}button:disabled{opacity:.45}summary{cursor:pointer;padding:10px 0}output{display:block;border-top:2px solid;padding-top:12px;margin-top:12px;font-weight:bold;color:#00695d}article p{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #dae2ea;padding-bottom:8px;overflow-wrap:anywhere}article h1{border-top:5px solid;padding:18px 0}aside{position:sticky;top:12px;min-width:0}footer{font-size:14px}
+@media screen and (max-width:760px){main{display:block}body{padding:12px}section,article{padding:15px}}
+@page{size:A4;margin:18mm}@media print{header,section,footer{display:none}body,article{background:white;margin:0;padding:0}main{display:block}aside{position:static}article p{padding:7px 0;margin-bottom:9px}}
+</style>
+<header><h1>월세 · 관리비 정산</h1><p>세금계산서와 현금영수증은 <a href="https://www.hometax.go.kr/" target=_blank rel=noreferrer>홈택스</a>에서 직접 발급하세요. 부가세·간주임대료·종합소득세 신고를 대행하지 않습니다.</p></header>
+<main><form onsubmit="return false"><section><h2>이번 달 청구 기준</h2><div><label>청구 연월<input id=ym type=month required></label><label>건물명<input id=building maxlength=24></label><label>발행인<input id=issuer maxlength=16></label><label>납부 기한<input id=due type=date></label><label>공용 요금 (원)<input id=pool type=number min=0></label><label>배분 방식<select id=method><option>균등</option><option>전용면적</option></select></label></div><p></p><small>검침 단가는 고지서 기준으로 입력하세요.</small><div id=rates></div></section>
+<nav id=rooms></nav><section><button type=button id=add>호실 추가</button></section></form>
+<aside><section><div><label>인쇄할 호실<select id=pick></select></label><label>서류<select id=mode><option>청구서</option><option>영수증</option></select></label></div><button id=go onclick="print()">A4 인쇄 / PDF 저장</button></section><article id=paper></article></aside></main>
+<footer>입력값은 전송하거나 저장하지 않습니다. 창을 닫기 전에 인쇄하세요. <a href="mailto:elzpal09@gmail.com">elzpal09@gmail.com</a></footer>
+<script>
+const BUY_URL='',limit=3,types=['전기','수도','가스'],won=v=>v.toLocaleString('ko-KR')+'원'
+ym.value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,7)
+const num=(s,step=1)=>'<label>'+s+'<input type=number min=0 step='+step+'></label>'
+rates.innerHTML=types.map(t=>num(t+' 단가','any')).join('')
+function append(){
+let s=document.createElement('section')
+s.innerHTML='<h2>호실 '+(rooms.children.length+1)+'</h2><div><label>호실명<input maxlength=14 required></label><label>임차인<input maxlength=16></label><label>월세 과세<select><option>주택 면세 0%</option><option>상가 과세 10%</option></select></label>'+num('전용면적 (㎡)','any')+num('월세 (원)')+num('관리비 (원)')+num('입금액 (원)')+'<label>입금일<input type=date></label></div><details><summary>전기 · 수도 · 가스 검침</summary><div>'+types.map(t=>num(t+' 전월','any')+num(t+' 당월','any')).join('')+'</div></details><output></output><button type=button>호실 제외</button>'
+s.querySelector('button').onclick=()=>{s.remove();update()};rooms.append(s);update()}
+function update(){
+let all=[...rooms.children],area=method.selectedIndex,weight=all.map(s=>area?+s.querySelectorAll('input')[2].value:1),sum=weight.reduce((x,y)=>x+y,0),acc=0,last=0,idx=Math.max(0,Math.min(pick.selectedIndex,all.length-1)),err='',seen=new Set
+go.disabled=true;paper.replaceChildren();pick.replaceChildren();add.disabled=all.length>=limit
+if(!all.length){paper.textContent='호실을 추가하세요.';return}
+if(!ym.value||document.querySelector('input:invalid:not([required])'))err='입력값과 단위를 확인하세요.'
+if(area&&weight.some(w=>w<=0))err='모든 호실의 전용면적을 입력하세요.'
+let data=all.map((s,i)=>{
+s.querySelector('h2').textContent='호실 '+(i+1)
+let [n,t,w,r,f,d,date,...meters]=[...s.querySelectorAll('input')].map(e=>e.value.trim()),tax=s.querySelector('select').selectedIndex?Math.round(r*.1):0
+pick.add(new Option(n||'호실 '+(i+1),i))
+let issue=!n?'호실명을 입력하세요.':seen.has(n)?'호실명이 중복됩니다.':''
+seen.add(n)
+acc+=weight[i];let next=sum?Math.round(pool.value*acc/sum):0,share=next-last;last=next
+let util=types.map((k,j)=>{let [a,b]=meters.slice(2*j,2*j+2),price=rates.querySelectorAll('input')[j].value
+if((a||b)&&(!a||!b||!price))issue=k+' 지침과 단가를 입력하세요.'
+return Math.round(Math.max(0,b-a)*price)})
+let bill=+r+tax+(+f)+share+util.reduce((x,y)=>x+y,0),balance=bill-d,status=balance>0?'미납':balance<0?'선납':'완납'
+s.querySelector('output').textContent=err||issue||('청구 '+won(bill)+' · '+status+' '+won(Math.abs(balance)))
+return {n,t,r,f,d,date,tax,util,share,bill,balance,status,issue}})
+pick.selectedIndex=idx
+let {n,t,r,f,d,date,tax,util,share,bill,balance,status,issue}=data[idx]
+if(err||issue||seen.size<all.length){paper.textContent=err||issue||'중복된 호실명을 확인하세요.';return}
+if(mode.selectedIndex&&(!(+d>0)||!date||!issuer.value.trim())){paper.textContent='영수증에는 발행인, 입금액과 입금일이 필요합니다.';return}
+function line(k,v){let p=document.createElement('p'),b=document.createElement('b');p.textContent=k;b.textContent=typeof v==='number'?won(v):v;p.append(b);paper.append(p)}
+paper.innerHTML='<h1>'+ym.value+' '+mode.value+'</h1>'
+line('건물 · 호실',building.value+' '+n);line('임차인',t);line('월세',+r);line('월세 부가세',tax);line('관리비',+f);types.forEach((k,j)=>line(k,util[j]));line('공용 요금',share);line('청구액',bill);line('납부 기한',due.value);line('입금일',date);line('수납액',+d);line(status,Math.abs(balance));line('발행인',issuer.value);go.disabled=false}
+add.onclick=append;document.oninput=update;append()
+</script></html>
